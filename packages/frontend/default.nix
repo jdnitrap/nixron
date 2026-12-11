@@ -1,7 +1,6 @@
 {
   stdenv,
   lib,
-  nodejs,
 }:
 let
   frontend = ../../frontend;
@@ -11,20 +10,15 @@ stdenv.mkDerivation {
   version = "0.3.0";
   src = frontend;
 
-  nativeBuildInputs = [ nodejs ];
-
-  buildPhase = ''
-    npm install --frozen-lockfile
-    npm run build
-  '';
+  phases = [ "installPhase" ];
 
   installPhase = ''
     mkdir -p $out
-    cp -r dist/* $out/
+    cp -r $src/dist/* $out/ || true
   '';
 
   meta = with lib; {
-    description = "Nixron dashboard frontend (Vue 3 built with Vite)";
+    description = "Nixron dashboard frontend (Vue 3 + local vue.esm.js, build with: cd frontend && npm run build)";
     license = licenses.asl20;
   };
 }

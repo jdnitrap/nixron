@@ -13,7 +13,7 @@ This repository is a **full-surface scaffold**: flake, NixOS modules, App Store 
 | **Core Platform** | | |
 | Flake + nixosModules | ✅ Ready | Full module structure, 9 apps wired |
 | Dashboard (Go API) | ✅ Working | Full CRUD APIs, token auth, offline-capable |
-| Dashboard (Vue UI) | ✅ Working | 8 tabs, Vue bundled locally (vue.esm.js), no CDN |
+| Dashboard (Vue UI) | ✅ Working | 8 tabs, Vue bundled locally (vue.esm.js); Vite wired but dist/ hand-bundled for now |
 | CLI tool | ✅ Working | app/user/backup/status management |
 | Agent | ✅ Working | Idempotent apply, persists state, event logging |
 | **Runtimes** | | |
@@ -95,6 +95,19 @@ cat /var/lib/nixron/secrets/api-token
 ```
 
 Pass this token in `Authorization: Bearer <token>` headers for mutating API calls.
+
+## Development
+
+### Rebuilding the frontend
+
+The Vue dashboard is built with Vite. After making changes to `frontend/src/`:
+
+```bash
+cd frontend
+npm install
+npm run build
+# Output is in dist/ and packaged by packages/frontend/
+```
 
 ## Configuration
 
