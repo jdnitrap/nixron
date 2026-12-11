@@ -88,6 +88,14 @@ nix run .#dashboard -- --listen 127.0.0.1:8080 --data-dir /tmp/nixron
 
 Open http://127.0.0.1:8080 — try `/api/health`, `/api/catalog`.
 
+The dashboard uses a token for API authentication (generated at system activation):
+
+```bash
+cat /var/lib/nixron/secrets/api-token
+```
+
+Pass this token in `Authorization: Bearer <token>` headers for mutating API calls.
+
 ## Configuration
 
 ### Backups
@@ -99,6 +107,21 @@ mkdir -p /var/lib/nixron/secrets
 echo "your-backup-password" > /var/lib/nixron/secrets/backup-local-password
 chmod 600 /var/lib/nixron/secrets/backup-local-password
 ```
+
+### Container Networking
+
+Each nixos-container app is allocated a unique 10.233.x.0/24 subnet to avoid IP collisions:
+
+| App | IP Range | Host | Local |
+|-----|----------|------|-------|
+| vaultwarden | 10.233.0 | 10.233.0.1 | 10.233.0.2 |
+| gitea | 10.233.1 | 10.233.1.1 | 10.233.1.2 |
+| jellyfin | 10.233.2 | 10.233.2.1 | 10.233.2.2 |
+| bookstack | 10.233.3 | 10.233.3.1 | 10.233.3.2 |
+| nextcloud | 10.233.4 | 10.233.4.1 | 10.233.4.2 |
+| immich | 10.233.5 | 10.233.5.1 | 10.233.5.2 |
+
+Defined in `modules/apps/lib.nix:containerIPs`. Podman and incus runtimes auto-enable when apps request them.
 
 ### Rebuild Hook
 
