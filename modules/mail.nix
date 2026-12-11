@@ -49,9 +49,12 @@ in
       "f ${cfg.dataDir}/mail/virtual 0640 postfix postfix - postmaster@${cfg.domain} admin@${cfg.domain}"
     ];
 
-    # Generate mail passwd file at activation (Dovecot authentication)
-    system.activationScripts.mail-passwd = mkIf mcfg.enable ''
+    # Generate mail credentials and DKIM key at activation
+    system.activationScripts.mail-secrets = mkIf mcfg.enable ''
       mkdir -p ${cfg.dataDir}/mail
+      mkdir -p ${cfg.dataDir}/mail/dkim
+      chmod 0700 ${cfg.dataDir}/mail/dkim
+
       if [ ! -f ${cfg.dataDir}/mail/passwd ]; then
         # Create initial passwd file with admin user (password: "changeme")
         # Generate hash using doveadm, store with format: user:hash
@@ -59,6 +62,15 @@ in
         echo "admin:$HASH" > ${cfg.dataDir}/mail/passwd
         chmod 0600 ${cfg.dataDir}/mail/passwd
         chown vmail:vmail ${cfg.dataDir}/mail/passwd
+      fi
+
+      # Generate DKIM key if not present (for postfix/opendkim)
+      if [ ! -f ${cfg.dataDir}/mail/dkim/${cfg.domain}.private ]; then
+        ${pkgs.openssl}/bin/openssl genrsa -out ${cfg.dataDir}/mail/dkim/${cfg.domain}.private.tmp 2048 2>/dev/null
+        mv ${cfg.dataDir}/mail/dkim/${cfg.domain}.private.tmp ${cfg.dataDir}/mail/dkim/${cfg.domain}.private
+        chmod 0600 ${cfg.dataDir}/mail/dkim/${cfg.domain}.private
+        ${pkgs.openssl}/bin/openssl rsa -in ${cfg.dataDir}/mail/dkim/${cfg.domain}.private -pubout -out ${cfg.dataDir}/mail/dkim/${cfg.domain}.public
+        chmod 0644 ${cfg.dataDir}/mail/dkim/${cfg.domain}.public
       fi
     '';
 
@@ -133,11 +145,12 @@ in
     environment.etc."nixron/mail.json".text = builtins.toJSON {
       enabled = true;
       domains = mcfg.domains;
-      status = "wired";
+      status = "wired-dkim-generated";
       dns = {
         mx = "mail.${cfg.domain}";
         spf = "v=spf1 mx -all";
-        dkim = "TODO: generate DKIM key";
+        dkim_public_key_path = "${cfg.dataDir}/mail/dkim/${cfg.domain}.public";
+        dkim_note = "Public key generated at activation; add to DNS as TXT record for DKIM signing";
         dmarc = "v=DMARC1; p=quarantine";
       };
       ports = {

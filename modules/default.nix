@@ -13,6 +13,7 @@ let
     mkDefault
     types
     ;
+  dynamicAppsPath = "/var/lib/nixron/apps.nix";
 in
 {
   imports = [
@@ -24,7 +25,7 @@ in
     ./dashboard.nix
     ./runtime
     ./apps
-  ];
+  ] ++ lib.optional (builtins.pathExists dynamicAppsPath) dynamicAppsPath;
 
   options.services.nixron = {
     enable = mkEnableOption "Nixron platform (NixOS Cloudron-alike)";
@@ -71,6 +72,14 @@ in
       type = types.bool;
       default = true;
       description = "Open HTTP/HTTPS (and mail ports when mail is enabled).";
+    };
+
+    dynamicApps = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Import dynamic app configuration from /var/lib/nixron/apps.nix (requires --impure flag on rebuild).";
+      };
     };
   };
 

@@ -39,7 +39,7 @@ in
     virtualisation.podman.enable = lib.mkIf needsPodman (lib.mkDefault true);
     virtualisation.incus.enable = lib.mkIf needsIncus (lib.mkDefault true);
 
-    # Allow unprivileged container management for OCI runtimes
-    security.unprivilegedUsernsClone = lib.mkIf (cfg.runtime.podman.enable || cfg.runtime.incus.enable) true;
+    # Enable user namespaces for unprivileged container management (when OCI runtimes are needed)
+    boot.kernel.sysctl."user.max_user_namespaces" = lib.mkIf (needsPodman || needsIncus) (lib.mkDefault 10000);
   };
 }

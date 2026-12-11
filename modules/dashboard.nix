@@ -36,6 +36,12 @@ in
       defaultText = "packages.agent";
       description = "Privileged deploy/status agent.";
     };
+
+    allowUnauthenticated = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Allow unauthenticated access to mutating API (lab mode only; production must use token).";
+    };
   };
 
   config = mkIf cfg.enable {
@@ -55,11 +61,13 @@ in
         Restart = "on-failure";
         WorkingDirectory = cfg.dataDir;
         StateDirectory = "nixron";
-        EnvironmentFiles = "-${cfg.dataDir}/secrets/api-token";
+        EnvironmentFiles = lib.optional (!dcfg.allowUnauthenticated) "${cfg.dataDir}/secrets/api-token";
       };
       environment = {
         NIXRON_DOMAIN = cfg.domain;
         NIXRON_DASHBOARD_HOST = "${cfg.dashboardSubdomain}.${cfg.domain}";
+      } // lib.optionalAttrs dcfg.allowUnauthenticated {
+        NIXRON_ALLOW_UNAUTHENTICATED = "true";
       };
     };
 
