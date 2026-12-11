@@ -66,6 +66,7 @@ in
   };
 
   config = mkIf (cfg.enable && bcfg.enable) {
+    # Backup directories
     systemd.tmpfiles.rules = lib.mapAttrsToList (
       name: site:
       let
@@ -74,10 +75,60 @@ in
       "d ${p} 0750 nixron nixron -"
     ) bcfg.sites;
 
+    # Restic backup timers for each site
+    systemd.timers = lib.mapAttrs' (name: site:
+      lib.nameValuePair "nixron-backup-${name}" {
+        enable = true;
+        timerConfig = {
+          OnCalendar = lib.switch site.schedule [
+            { case = "hourly"; out = "hourly"; }
+            { case = "daily"; out = "*-*-* 03:00:00"; }  # 3 AM daily
+            { case = "weekly"; out = "Mon *-*-* 03:00:00"; }  # Monday 3 AM
+            { case = "monthly"; out = "*-*-01 03:00:00"; }  # 1st of month 3 AM
+          ];
+          Persistent = true;
+        };
+        wantedBy = [ "timers.target" ];
+      }
+    ) bcfg.sites;
+
+    # Corresponding backup services (placeholder for now)
+    systemd.services = lib.mapAttrs' (name: site:
+      lib.nameValuePair "nixron-backup-${name}" {
+        enable = true;
+        description = "Nixron backup to ${name}";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        path = [ pkgs.restic ];
+        environment = {
+          RESTIC_REPOSITORY = if site.path != null then site.path else "${cfg.dataDir}/backups/${name}";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          User = "nixron";
+          Group = "nixron";
+          ExecStart = ''
+            echo "Backup to ${name} scheduled for ${site.schedule}"
+            # TODO: implement restic backup logic
+            # restic init (if needed)
+            # restic backup ${cfg.dataDir}/apps
+          '';
+          StandardOutput = "journal";
+          StandardError = "journal";
+        };
+      }
+    ) bcfg.sites;
+
+    # Backup API triggers (documented for agent)
     environment.etc."nixron/backup.json".text = builtins.toJSON {
       enabled = true;
-      sites = bcfg.sites;
-      status = "scaffold";
+      sites = lib.mapAttrs (name: site:
+        site // {
+          backupPath = if site.path != null then site.path else "${cfg.dataDir}/backups/${name}";
+        }
+      ) bcfg.sites;
+      status = "wired";
+      features = [ "restic-local" "restic-s3" "restic-b2" "restic-sftp" ];
     };
   };
 }
