@@ -162,9 +162,37 @@ func triggerRebuild(dataDir string) {
 func triggerBackups(dataDir string) {
 	backupReqFile := filepath.Join(dataDir, "state", "backup-requested.json")
 	if _, err := os.Stat(backupReqFile); err == nil {
-		log.Printf("backup requested; triggering systemd timers")
-		// Trigger all backup timers via systemctl (would need system access)
-		// For now, just log and document that backup-requested triggers timers on next interval
+		log.Printf("backup requested; starting backup services")
+
+		// Get list of backup services via systemctl
+		cmd := exec.Command("systemctl", "list-units", "--type=service", "--state=inactive", "--no-pager", "--output=json")
+		output, err := cmd.Output()
+		if err != nil {
+			log.Printf("failed to list services: %v", err)
+		} else {
+			var services []map[string]interface{}
+			if err := json.Unmarshal(output, &services); err != nil {
+				log.Printf("failed to parse service list: %v", err)
+			} else {
+				// Start all nixron-backup-* services
+				for _, svc := range services {
+					if name, ok := svc["unit"].(string); ok && len(name) > 0 {
+						// Extract base name and check if it matches nixron-backup-* pattern
+						if name[:len(name)-len(".service")] != name && name[len(name)-len(".service"):] == ".service" {
+							baseName := name[:len(name)-len(".service")]
+							if len(baseName) > len("nixron-backup-") && baseName[:len("nixron-backup-")] == "nixron-backup-" {
+								log.Printf("starting backup service: %s", baseName)
+								startCmd := exec.Command("systemctl", "start", baseName)
+								if err := startCmd.Run(); err != nil {
+									log.Printf("failed to start %s: %v", baseName, err)
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
 		os.Remove(backupReqFile)
 	}
 }

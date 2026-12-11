@@ -45,6 +45,7 @@ in
     # Podman OCI container runtime for WordPress (with companion MariaDB)
     virtualisation.oci-containers.containers.wordpress-db = lib.mkIf (app.runtime == "podman") {
       image = "mariadb:latest";
+      networks = [ "wordpress" ];
       environment = {
         MARIADB_DATABASE = "wordpress";
         MARIADB_USER = "wordpress";
@@ -57,6 +58,7 @@ in
     virtualisation.oci-containers.containers.wordpress = lib.mkIf (app.runtime == "podman") {
       image = "wordpress:latest";
       ports = [ "127.0.0.1:8003:80" ];
+      networks = [ "wordpress" ];
       dependsOn = [ "wordpress-db" ];
       environment = {
         WORDPRESS_DB_HOST = "wordpress-db";

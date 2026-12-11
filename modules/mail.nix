@@ -47,8 +47,20 @@ in
       "d ${cfg.dataDir}/mail/vmail 0750 vmail vmail -"
       "f ${cfg.dataDir}/mail/vmailbox 0640 postfix postfix - admin@${cfg.domain} vmail:997:997"
       "f ${cfg.dataDir}/mail/virtual 0640 postfix postfix - postmaster@${cfg.domain} admin@${cfg.domain}"
-      "f ${cfg.dataDir}/mail/passwd 0600 vmail vmail - admin:{SHA512-CRYPT}$6$placeholder"
     ];
+
+    # Generate mail passwd file at activation (Dovecot authentication)
+    system.activationScripts.mail-passwd = mkIf mcfg.enable ''
+      mkdir -p ${cfg.dataDir}/mail
+      if [ ! -f ${cfg.dataDir}/mail/passwd ]; then
+        # Create initial passwd file with admin user (password: "changeme")
+        # Generate hash using doveadm, store with format: user:hash
+        HASH=$(${pkgs.dovecot}/bin/doveadm pw -s sha512-crypt -p changeme)
+        echo "admin:$HASH" > ${cfg.dataDir}/mail/passwd
+        chmod 0600 ${cfg.dataDir}/mail/passwd
+        chown vmail:vmail ${cfg.dataDir}/mail/passwd
+      fi
+    '';
 
     # Create postfix virtual map hashes on startup
     systemd.services.postfix = {

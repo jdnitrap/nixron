@@ -52,16 +52,30 @@ in
   };
 
   config = mkIf (cfg.enable && icfg.enable) {
-    # Directory structure
+    # Directory structure (secrets generated at activation, not in tmpfiles)
     systemd.tmpfiles.rules = [
       "d ${cfg.dataDir}/identity 0750 nixron nixron -"
       "d ${cfg.dataDir}/identity/users 0750 nixron nixron -"
       "d ${cfg.dataDir}/identity/groups 0750 nixron nixron -"
       "d ${cfg.dataDir}/identity/authelia 0750 nixron nixron -"
       "d ${cfg.dataDir}/secrets 0700 nixron nixron -"
-      "f ${cfg.dataDir}/secrets/authelia-jwt-secret 0600 nixron nixron - ${icfg.authelia.jwtSecret}"
-      "f ${cfg.dataDir}/secrets/authelia-encryption-key 0600 nixron nixron - ${icfg.authelia.sessionSecret}"
     ];
+
+    # Generate Authelia secrets at activation if they don't exist
+    system.activationScripts.authelia-secrets = mkIf icfg.authelia.enable ''
+      mkdir -p ${cfg.dataDir}/secrets
+      chmod 0700 ${cfg.dataDir}/secrets
+      chown nixron:nixron ${cfg.dataDir}/secrets
+
+      for secret in authelia-jwt-secret authelia-encryption-key authelia-session-secret; do
+        if [ ! -f ${cfg.dataDir}/secrets/$secret ]; then
+          ${pkgs.openssl}/bin/openssl rand -base64 48 > ${cfg.dataDir}/secrets/$secret.tmp
+          mv ${cfg.dataDir}/secrets/$secret.tmp ${cfg.dataDir}/secrets/$secret
+          chmod 0600 ${cfg.dataDir}/secrets/$secret
+          chown nixron:nixron ${cfg.dataDir}/secrets/$secret
+        fi
+      done
+    '';
 
     # Authelia for OIDC/auth (secrets in files, not in Nix store)
     services.authelia.instances.nixron = mkIf icfg.authelia.enable {
@@ -69,6 +83,7 @@ in
       secrets = {
         jwtSecretFile = "${cfg.dataDir}/secrets/authelia-jwt-secret";
         storageEncryptionKeyFile = "${cfg.dataDir}/secrets/authelia-encryption-key";
+        sessionSecretFile = "${cfg.dataDir}/secrets/authelia-session-secret";
       };
       settings = {
         theme = "dark";
@@ -113,10 +128,12 @@ in
       locations."/" = {
         proxyPass = "http://127.0.0.1:9091";
         proxyWebsockets = true;
-        extraProxyHeaders = {
-          "X-Forwarded-Proto" = "https";
-          "X-Forwarded-Host" = "auth.${cfg.domain}";
-        };
+        extraConfig = ''
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Forwarded-Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        '';
       };
     };
 
