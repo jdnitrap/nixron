@@ -123,14 +123,15 @@ func saveAppliedHash(dataDir string, hash string) error {
 }
 
 func generateAppConfig(state store.DesiredState) string {
-	// Generate nix config for enabled apps (must match services.nixron.apps.* options)
-	config := "{\n"
+	// Generate nix module for enabled apps (wraps in { ... }: { ... } format)
+	// Uses lib.mkDefault so it doesn't fight with demo config = false
+	config := "{ lib, ... }: {\n"
 	for appID, app := range state.Apps {
 		if app.Enabled {
-			config += fmt.Sprintf("  services.nixron.apps.%s.enable = true;\n", appID)
-			config += fmt.Sprintf("  services.nixron.apps.%s.runtime = \"%s\";\n", appID, app.Runtime)
+			config += fmt.Sprintf("  services.nixron.apps.%s.enable = lib.mkDefault true;\n", appID)
+			config += fmt.Sprintf("  services.nixron.apps.%s.runtime = lib.mkDefault \"%s\";\n", appID, app.Runtime)
 			if app.Subdomain != "" {
-				config += fmt.Sprintf("  services.nixron.apps.%s.subdomain = \"%s\";\n", appID, app.Subdomain)
+				config += fmt.Sprintf("  services.nixron.apps.%s.subdomain = lib.mkDefault \"%s\";\n", appID, app.Subdomain)
 			}
 		}
 	}
@@ -140,7 +141,23 @@ func generateAppConfig(state store.DesiredState) string {
 
 func writeAppConfig(path string, config string) error {
 	os.MkdirAll(filepath.Dir(path), 0o750)
-	return os.WriteFile(path, []byte(config), 0o640)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o640)
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+	defer file.Close()
+
+	if _, err := file.WriteString(config); err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+
+	// Sync to ensure data is persisted
+	if err := file.Sync(); err != nil {
+		return fmt.Errorf("sync: %w", err)
+	}
+
+	log.Printf("wrote app configuration to %s (size: %d bytes)", path, len(config))
+	return nil
 }
 
 func markNeedsRebuild(dataDir string) {

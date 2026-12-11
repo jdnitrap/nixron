@@ -13,7 +13,6 @@ let
     mkDefault
     types
     ;
-  dynamicAppsPath = "/var/lib/nixron/apps.nix";
 in
 {
   imports = [
@@ -25,7 +24,8 @@ in
     ./dashboard.nix
     ./runtime
     ./apps
-  ] ++ lib.optional (builtins.pathExists dynamicAppsPath) dynamicAppsPath;
+    ./dynamic-apps.nix
+  ];
 
   options.services.nixron = {
     enable = mkEnableOption "Nixron platform (NixOS Cloudron-alike)";

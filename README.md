@@ -129,6 +129,22 @@ echo "your-backup-password" > /var/lib/nixron/secrets/backup-local-password
 chmod 600 /var/lib/nixron/secrets/backup-local-password
 ```
 
+### Runtimes
+
+Nixron supports three container runtimes for apps:
+
+- **nixos-container** (NixOS LXC, default for most apps)
+- **podman** (OCI-compatible containers, used by WordPress)
+- **incus** (📋 scaffolded for future use)
+
+Auto-enable behavior: when an app with `runtime = "podman"` or `runtime = "incus"` is enabled, the system automatically enables that runtime (via `lib.mkDefault`). To explicitly enable a runtime even without apps:
+
+```nix
+services.nixron.runtime.podman.enable = true;
+```
+
+This wires to `virtualisation.podman.enable` in NixOS, enabling user namespace support and daemon.
+
 ### Container Networking
 
 Each nixos-container app is allocated a unique 10.233.x.0/24 subnet to avoid IP collisions:
@@ -142,7 +158,7 @@ Each nixos-container app is allocated a unique 10.233.x.0/24 subnet to avoid IP 
 | nextcloud | 10.233.4 | 10.233.4.1 | 10.233.4.2 |
 | immich | 10.233.5 | 10.233.5.1 | 10.233.5.2 |
 
-Defined in `modules/apps/lib.nix:containerIPs`. Podman and incus runtimes auto-enable when apps request them.
+Defined in `modules/apps/lib.nix:containerIPs`.
 
 ### App Installation and Rebuild
 
@@ -160,13 +176,22 @@ The dashboard stores desired app state in `/var/lib/nixron/apps.nix` (generated 
    Note: `--impure` is required because the module imports `/var/lib/nixron/apps.nix` dynamically.
 
 3. **Dashboard → agent → apps.nix → NIXRON_REBUILD_CMD → running app:**
-   - Dashboard API sets app enabled state
-   - Agent polls and writes `/var/lib/nixron/apps.nix` with enabled apps
+   - Dashboard API sets app enabled state (requires Bearer token auth)
+   - Agent polls and writes `/var/lib/nixron/apps.nix` with enabled apps as proper Nix module
    - Agent marks rebuild needed and executes NIXRON_REBUILD_CMD
    - NixOS rebuild imports dynamic config and starts services
    - App is now running
 
-The agent writes a marker file when rebuild is needed: `/var/lib/nixron/state/needs-rebuild`.
+The generated `apps.nix` is a proper NixOS module wrapping configuration with `lib.mkDefault`, so it doesn't fight with existing settings. Example:
+
+```nix
+{ lib, ... }: {
+  services.nixron.apps.vaultwarden.enable = lib.mkDefault true;
+  services.nixron.apps.vaultwarden.runtime = lib.mkDefault "nixos-container";
+}
+```
+
+See `testdata/apps.nix` for a test fixture.
 
 ## Layout
 

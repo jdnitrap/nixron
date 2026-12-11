@@ -176,6 +176,27 @@
           </tbody>
         </table>
       </div>
+
+      <div v-if="currentTab === 'Status'" class="tab-content">
+        <h2>Status & Auth</h2>
+        <div class="card">
+          <label>API Token (required for mutations)</label>
+          <div style="display: flex; gap: 10px; margin-top: 10px;">
+            <input
+              v-model="apiToken"
+              type="password"
+              placeholder="Paste token from /var/lib/nixron/secrets/api-token"
+              style="flex: 1;">
+            <button @click="saveToken" class="primary">Save</button>
+          </div>
+          <p style="margin-top: 10px; font-size: 12px; color: #666;">
+            Token is stored in browser localStorage. Find it on the server at: <code>/var/lib/nixron/secrets/api-token</code>
+          </p>
+          <p style="margin-top: 10px; color: #666;">
+            Token saved: {{ apiToken ? '✓' : '✗' }}
+          </p>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -186,7 +207,7 @@ import { ref, onMounted } from 'vue'
 export default {
   setup() {
     const currentTab = ref('Apps')
-    const tabs = ['Apps', 'Installed', 'Users', 'Mail', 'Identity', 'Backups', 'Events']
+    const tabs = ['Apps', 'Installed', 'Users', 'Mail', 'Identity', 'Backups', 'Events', 'Status']
 
     const error = ref('')
     const success = ref('')
@@ -202,6 +223,25 @@ export default {
     const domain = ref('example.com')
     const newUserEmail = ref('')
     const mailDomains = ref('')
+    const apiToken = ref(localStorage.getItem('nixron_api_token') || '')
+
+    function saveToken() {
+      if (apiToken.value) {
+        localStorage.setItem('nixron_api_token', apiToken.value)
+        success.value = 'Token saved to browser'
+        setTimeout(() => { success.value = '' }, 2000)
+      } else {
+        localStorage.removeItem('nixron_api_token')
+      }
+    }
+
+    function getAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' }
+      if (apiToken.value) {
+        headers['Authorization'] = `Bearer ${apiToken.value}`
+      }
+      return headers
+    }
 
     async function fetchCatalog() {
       try {
@@ -256,7 +296,7 @@ export default {
       try {
         const res = await fetch('/api/apps', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             id: app.id,
             subdomain: app.defaultSubdomain,
@@ -265,6 +305,11 @@ export default {
             status: 'desired'
           })
         })
+        if (res.status === 401) {
+          error.value = 'Unauthorized: Please paste your API token in the Status tab'
+          currentTab.value = 'Status'
+          return
+        }
         if (!res.ok) throw new Error(await res.text())
         success.value = `App ${app.name} installed`
         setTimeout(() => { success.value = '' }, 3000)
@@ -277,7 +322,15 @@ export default {
     async function removeApp(appId) {
       if (!confirm(`Remove app ${appId}?`)) return
       try {
-        const res = await fetch(`/api/apps/${appId}`, { method: 'DELETE' })
+        const res = await fetch(`/api/apps/${appId}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders()
+        })
+        if (res.status === 401) {
+          error.value = 'Unauthorized: Please paste your API token in the Status tab'
+          currentTab.value = 'Status'
+          return
+        }
         if (!res.ok) throw new Error(await res.text())
         success.value = `App ${appId} removed`
         setTimeout(() => { success.value = '' }, 3000)
@@ -292,7 +345,7 @@ export default {
       try {
         const res = await fetch('/api/users', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             id: newUserEmail.value,
             email: newUserEmail.value,
@@ -302,6 +355,11 @@ export default {
             apps: []
           })
         })
+        if (res.status === 401) {
+          error.value = 'Unauthorized: Please paste your API token in the Status tab'
+          currentTab.value = 'Status'
+          return
+        }
         if (!res.ok) throw new Error(await res.text())
         newUserEmail.value = ''
         success.value = 'User added'
@@ -317,13 +375,18 @@ export default {
         const domains = mailDomains.value.split('\n').filter(d => d.trim())
         const res = await fetch('/api/mail', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             enabled: state.value.mail.enabled,
             domains: domains,
             status: state.value.mail.status
           })
         })
+        if (res.status === 401) {
+          error.value = 'Unauthorized: Please paste your API token in the Status tab'
+          currentTab.value = 'Status'
+          return
+        }
         if (!res.ok) throw new Error(await res.text())
         success.value = 'Mail config saved'
         setTimeout(() => { success.value = '' }, 3000)
@@ -337,9 +400,14 @@ export default {
       try {
         const res = await fetch('/api/identity', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(),
           body: JSON.stringify(state.value.identity)
         })
+        if (res.status === 401) {
+          error.value = 'Unauthorized: Please paste your API token in the Status tab'
+          currentTab.value = 'Status'
+          return
+        }
         if (!res.ok) throw new Error(await res.text())
         success.value = 'Identity config saved'
         setTimeout(() => { success.value = '' }, 3000)
@@ -351,7 +419,15 @@ export default {
 
     async function requestBackup() {
       try {
-        const res = await fetch('/api/backups/request', { method: 'POST' })
+        const res = await fetch('/api/backups/request', {
+          method: 'POST',
+          headers: getAuthHeaders()
+        })
+        if (res.status === 401) {
+          error.value = 'Unauthorized: Please paste your API token in the Status tab'
+          currentTab.value = 'Status'
+          return
+        }
         if (!res.ok) throw new Error(await res.text())
         success.value = 'Backup requested'
         setTimeout(() => { success.value = '' }, 3000)
@@ -369,7 +445,7 @@ export default {
     return {
       currentTab, tabs, error, success, catalog, state, events, domain,
       isInstalled, statusClass, installApp, removeApp, addUser, newUserEmail,
-      saveMail, mailDomains, saveIdentity, requestBackup
+      saveMail, mailDomains, saveIdentity, requestBackup, apiToken, saveToken
     }
   }
 }

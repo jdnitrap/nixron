@@ -35,9 +35,10 @@ in
     networking.nat.externalInterface = lib.mkIf (cfg.runtime.nixosContainer.enable && cfg.runtime.nixosContainer.externalInterface != null)
       cfg.runtime.nixosContainer.externalInterface;
 
-    # Auto-enable OCI runtimes when apps need them (unless explicitly disabled)
-    virtualisation.podman.enable = lib.mkIf needsPodman (lib.mkDefault true);
-    virtualisation.incus.enable = lib.mkIf needsIncus (lib.mkDefault true);
+    # Wire explicit runtime.podman/incus.enable to virtualisation options
+    # Also auto-enable when apps request them
+    virtualisation.podman.enable = lib.mkIf (needsPodman || cfg.runtime.podman.enable) (lib.mkDefault true);
+    virtualisation.incus.enable = lib.mkIf (needsIncus || cfg.runtime.incus.enable) (lib.mkDefault true);
 
     # Enable user namespaces for unprivileged container management (when OCI runtimes are needed)
     boot.kernel.sysctl."user.max_user_namespaces" = lib.mkIf (needsPodman || needsIncus) (lib.mkDefault 10000);

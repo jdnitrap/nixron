@@ -18,10 +18,11 @@ import (
 )
 
 var (
-	listen   = flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
-	dataDir  = flag.String("data-dir", "/var/lib/nixron", "data directory")
-	domain   = flag.String("domain", "", "platform domain (from env NIXRON_DOMAIN)")
-	apiToken = flag.String("api-token", "", "API token for auth (from env NIXRON_API_TOKEN)")
+	listen                   = flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
+	dataDir                  = flag.String("data-dir", "/var/lib/nixron", "data directory")
+	domain                   = flag.String("domain", "", "platform domain (from env NIXRON_DOMAIN)")
+	apiToken                 = flag.String("api-token", "", "API token for auth (from env NIXRON_API_TOKEN)")
+	allowUnauthenticatedMode bool
 )
 
 func getFrontendDir() string {
@@ -53,12 +54,20 @@ func main() {
 		*frontend = getFrontendDir()
 	}
 
+	// Lab mode: allow unauthenticated access if explicitly enabled
+	allowUnauthenticatedMode = os.Getenv("NIXRON_ALLOW_UNAUTHENTICATED") == "true"
+
 	// Auth middleware for API endpoints
 	requireAuth := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if *apiToken == "" {
-				// No token set: allow all (development mode)
+			// Lab mode: bypass auth if explicitly enabled
+			if allowUnauthenticatedMode {
 				next(w, r)
+				return
+			}
+			// Production: fail closed if no token set
+			if *apiToken == "" {
+				http.Error(w, "Unauthorized: API token required", http.StatusUnauthorized)
 				return
 			}
 			token := r.Header.Get("Authorization")
