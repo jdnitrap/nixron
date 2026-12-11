@@ -78,7 +78,12 @@ in
       enable = mkOption {
         type = types.bool;
         default = true;
-        description = "Import dynamic app configuration from /var/lib/nixron/apps.nix (requires --impure flag on rebuild).";
+        description = ''
+          When true, the agent may write /var/lib/nixron/apps.nix.
+          That file is imported when it exists (pathExists); NixOS cannot
+          key imports on this option without recursion. Disable by setting
+          false and removing apps.nix. Rebuilds that import it need --impure.
+        '';
       };
     };
   };

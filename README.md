@@ -2,6 +2,11 @@
 
 **NixOS-native Cloudron-alike** — install web apps on your own NixOS server from one dashboard, with platform TLS, identity, mail, and backups.
 
+> **Stopping point (2026-12-11):** Local development snapshot pushed for collaboration.
+> Demo NixOS config evaluates; Go API/agent/CLI build; Vue `src/App.vue` has Bearer token UI
+> (hand-bundled `frontend/dist` may lag `src` — rebuild dist before relying on UI auth).
+> Not feature-complete vs Cloudron (mail DKIM, Incus apps, full Vite pipeline still open).
+
 This repository is a **full-surface scaffold**: flake, NixOS modules, App Store catalog, dashboard + agent packages, and a demo host. Runtime mail/OIDC/store-install flows are wired as modules and stubs; deepen them in place.
 
 > Not affiliated with [Cloudron](https://cloudron.io). Nixron is an independent NixOS project inspired by the same job.
