@@ -9,6 +9,7 @@ let
   app = cfg.apps.jellyfin;
   applib = import ./lib.nix { inherit lib; };
   host = applib.appHostname cfg app.subdomain;
+  ips = applib.containerIPs.jellyfin;
 in
 {
   options.services.nixron.apps.jellyfin = (applib.mkAppOptions {
@@ -33,14 +34,14 @@ in
     containers.jellyfin = lib.mkIf (app.runtime == "nixos-container") {
       autoStart = true;
       privateNetwork = true;
-      hostAddress = "10.233.2.1";
-      localAddress = "10.233.2.2";
+      hostAddress = ips.host;
+      localAddress = ips.local;
       config = { pkgs, ... }: {
         networking.firewall.allowedTCPPorts = [ 8096 ];
         services.jellyfin = {
           enable = true;
         };
-        system.stateVersion = "24.05";
+        system.stateVersion = config.system.stateVersion;
       };
     };
 
@@ -50,7 +51,7 @@ in
       enableACME = cfg.acme.enable;
       locations."/" = {
         proxyPass = if app.runtime == "nixos-container"
-          then "http://10.233.2.2:8096"
+          then "http://${ips.local}:8096"
           else "http://127.0.0.1:8096";
         proxyWebsockets = true;
       };

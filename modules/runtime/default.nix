@@ -1,6 +1,13 @@
 { lib, config, ... }:
 let
   cfg = config.services.nixron;
+  # Detect which runtimes are needed by enabled apps
+  appNeedsPodman = app: app.enable && app.runtime == "podman";
+  appNeedsIncus = app: app.enable && app.runtime == "incus";
+
+  enabledApps = lib.attrValues (lib.filterAttrs (name: app: app.enable) cfg.apps);
+  needsPodman = lib.any appNeedsPodman enabledApps;
+  needsIncus = lib.any appNeedsIncus enabledApps;
 in
 {
   options.services.nixron.runtime = lib.mkOption {
@@ -28,9 +35,9 @@ in
     networking.nat.externalInterface = lib.mkIf (cfg.runtime.nixosContainer.enable && cfg.runtime.nixosContainer.externalInterface != null)
       cfg.runtime.nixosContainer.externalInterface;
 
-    # OCI runtimes
-    virtualisation.podman.enable = cfg.runtime.podman.enable;
-    virtualisation.incus.enable = cfg.runtime.incus.enable;
+    # Auto-enable OCI runtimes when apps need them (unless explicitly disabled)
+    virtualisation.podman.enable = lib.mkIf needsPodman (lib.mkDefault true);
+    virtualisation.incus.enable = lib.mkIf needsIncus (lib.mkDefault true);
 
     # Allow unprivileged container management for OCI runtimes
     security.unprivilegedUsernsClone = lib.mkIf (cfg.runtime.podman.enable || cfg.runtime.incus.enable) true;

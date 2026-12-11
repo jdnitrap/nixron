@@ -55,6 +55,7 @@ in
         Restart = "on-failure";
         WorkingDirectory = cfg.dataDir;
         StateDirectory = "nixron";
+        EnvironmentFiles = "-${cfg.dataDir}/secrets/api-token";
       };
       environment = {
         NIXRON_DOMAIN = cfg.domain;

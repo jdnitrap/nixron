@@ -36,18 +36,6 @@ in
       enable = mkEnableOption "Authelia for real OIDC/auth" // {
         default = icfg.enable;
       };
-
-      jwtSecret = mkOption {
-        type = types.str;
-        default = "CHANGE_ME_SECRET_KEY_MIN_32_CHARS";
-        description = "JWT secret for Authelia (min 32 chars)";
-      };
-
-      sessionSecret = mkOption {
-        type = types.str;
-        default = "CHANGE_ME_SESSION_SECRET_MIN_32_C";
-        description = "Session secret for Authelia (min 32 chars)";
-      };
     };
   };
 

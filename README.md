@@ -39,6 +39,7 @@ This repository is a **full-surface scaffold**: flake, NixOS modules, App Store 
 | **Phase 2+** | | |
 | Rebuild hook wiring | 🟡 | Marker file: `/var/lib/nixron/state/needs-rebuild`; `NIXRON_REBUILD_CMD` env var |
 | OIDC app client registration | 🟡 | Authelia runs; app-side OIDC config manual |
+| incus app wiring | 📋 | Runtime framework enabled when apps request; needs reference app implementation |
 | VPN/WireGuard module | 📋 | Scaffolded (not in scope yet) |
 | DNS helpers API | 📋 | Module options; API endpoints TODO |
 

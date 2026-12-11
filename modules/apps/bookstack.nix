@@ -8,6 +8,7 @@ let
   app = cfg.apps.bookstack;
   applib = import ./lib.nix { inherit lib; };
   host = applib.appHostname cfg app.subdomain;
+  ips = applib.containerIPs.bookstack;
 in
 {
   options.services.nixron.apps.bookstack = (applib.mkAppOptions {
@@ -29,8 +30,8 @@ in
     containers.bookstack = lib.mkIf (app.runtime == "nixos-container") {
       autoStart = true;
       privateNetwork = true;
-      hostAddress = "10.233.3.1";
-      localAddress = "10.233.3.2";
+      hostAddress = ips.host;
+      localAddress = ips.local;
       config = { pkgs, ... }: {
         networking.firewall.allowedTCPPorts = [ 80 ];
         services.mysql = {
@@ -38,7 +39,7 @@ in
           package = pkgs.mysql80;
         };
         # TODO: Wire full BookStack PHP stack in container
-        system.stateVersion = "24.05";
+        system.stateVersion = config.system.stateVersion;
       };
     };
 
@@ -47,7 +48,7 @@ in
       enableACME = cfg.acme.enable;
       locations."/" = {
         proxyPass = if app.runtime == "nixos-container"
-          then "http://10.233.3.2:80"
+          then "http://${ips.local}:80"
           else "http://127.0.0.1:8085";
         proxyWebsockets = true;
       };

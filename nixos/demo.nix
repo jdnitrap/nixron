@@ -16,8 +16,6 @@
 
     identity.enable = true;
     identity.authelia.enable = true;
-    identity.authelia.jwtSecret = "demo-jwt-secret-min-32-characters!!";
-    identity.authelia.sessionSecret = "demo-session-secret-min-32-chars!!";
 
     backup.enable = true;
     mail.enable = false; # Requires real SMTP setup

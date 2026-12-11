@@ -99,6 +99,21 @@ in
       "d ${cfg.dataDir}/state 0750 nixron nixron -"
     ];
 
+    # Generate API token at activation if it doesn't exist
+    system.activationScripts.nixron-api-token = ''
+      mkdir -p ${cfg.dataDir}/secrets
+      chmod 0700 ${cfg.dataDir}/secrets
+      chown nixron:nixron ${cfg.dataDir}/secrets
+
+      if [ ! -f ${cfg.dataDir}/secrets/api-token ]; then
+        TOKEN=$(${pkgs.openssl}/bin/openssl rand -base64 32)
+        echo "NIXRON_API_TOKEN=$TOKEN" > ${cfg.dataDir}/secrets/api-token.tmp
+        mv ${cfg.dataDir}/secrets/api-token.tmp ${cfg.dataDir}/secrets/api-token
+      fi
+      chmod 0600 ${cfg.dataDir}/secrets/api-token
+      chown nixron:nixron ${cfg.dataDir}/secrets/api-token
+    '';
+
     environment.etc."nixron/platform.json".text = builtins.toJSON {
       domain = cfg.domain;
       dashboard = "${cfg.dashboardSubdomain}.${cfg.domain}";

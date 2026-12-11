@@ -8,6 +8,7 @@ let
   app = cfg.apps.immich;
   applib = import ./lib.nix { inherit lib; };
   host = applib.appHostname cfg app.subdomain;
+  ips = applib.containerIPs.immich;
 in
 {
   options.services.nixron.apps.immich = (applib.mkAppOptions {
@@ -27,12 +28,12 @@ in
     containers.immich = lib.mkIf (app.runtime == "nixos-container") {
       autoStart = true;
       privateNetwork = true;
-      hostAddress = "10.233.2.1";
-      localAddress = "10.233.2.2";
+      hostAddress = ips.host;
+      localAddress = ips.local;
       config = { pkgs, ... }: {
         networking.firewall.allowedTCPPorts = [ 3001 ];
         # Note: Full Immich setup requires container image; this is a placeholder structure
-        system.stateVersion = "24.05";
+        system.stateVersion = config.system.stateVersion;
       };
     };
 
@@ -42,7 +43,7 @@ in
       enableACME = cfg.acme.enable;
       locations."/" = {
         proxyPass = if app.runtime == "nixos-container"
-          then "http://10.233.2.2:3001"
+          then "http://${ips.local}:3001"
           else "http://127.0.0.1:2283";
         proxyWebsockets = true;
       };

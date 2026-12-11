@@ -9,6 +9,7 @@ let
   app = cfg.apps.vaultwarden;
   applib = import ./lib.nix { inherit lib; };
   host = applib.appHostname cfg app.subdomain;
+  ips = applib.containerIPs.vaultwarden;
 in
 {
   options.services.nixron.apps.vaultwarden = (applib.mkAppOptions {
@@ -39,8 +40,8 @@ in
     containers.vaultwarden = lib.mkIf (app.runtime == "nixos-container") {
       autoStart = true;
       privateNetwork = true;
-      hostAddress = "10.233.0.1";
-      localAddress = "10.233.0.2";
+      hostAddress = ips.host;
+      localAddress = ips.local;
       config = { pkgs, ... }: {
         networking.firewall.allowedTCPPorts = [ 80 ];
         services.vaultwarden = {
@@ -52,7 +53,7 @@ in
             ROCKET_PORT = 80;
           };
         };
-        system.stateVersion = "24.05";
+        system.stateVersion = config.system.stateVersion;
       };
     };
 
@@ -62,7 +63,7 @@ in
       enableACME = cfg.acme.enable;
       locations."/" = {
         proxyPass = if app.runtime == "nixos-container"
-          then "http://10.233.0.2:80"
+          then "http://${ips.local}:80"
           else "http://127.0.0.1:8222";
         proxyWebsockets = true;
       };
