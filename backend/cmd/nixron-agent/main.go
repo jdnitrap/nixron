@@ -94,7 +94,14 @@ func processDesiredState(s *store.Store, dataDir string) error {
 
 	// Persist applied hash to avoid re-doing work
 	saveAppliedHash(dataDir, currentHash)
-	triggerRebuild(dataDir)
+
+	// Mark rebuild needed after successful apply and trigger rebuild cmd if set
+	markNeedsRebuild(dataDir)
+	executeRebuildCmd()
+
+	// Also check for explicit API rebuild requests
+	handleApplyRequested(dataDir)
+
 	return nil
 }
 
@@ -136,27 +143,39 @@ func writeAppConfig(path string, config string) error {
 	return os.WriteFile(path, []byte(config), 0o640)
 }
 
-func triggerRebuild(dataDir string) {
+func markNeedsRebuild(dataDir string) {
+	needsRebuildFile := filepath.Join(dataDir, "state", "needs-rebuild")
+	if err := os.WriteFile(needsRebuildFile, []byte(time.Now().UTC().Format(time.RFC3339)), 0o640); err != nil {
+		log.Printf("write rebuild marker: %v", err)
+	}
+}
+
+func executeRebuildCmd() {
+	rebuildCmd := os.Getenv("NIXRON_REBUILD_CMD")
+	if rebuildCmd != "" {
+		log.Printf("executing rebuild command: %s", rebuildCmd)
+		cmd := exec.Command("sh", "-c", rebuildCmd)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			log.Printf("rebuild command failed: %v\nOutput: %s", err, string(output))
+		} else {
+			log.Printf("rebuild command succeeded: %s", string(output))
+		}
+	}
+}
+
+func handleApplyRequested(dataDir string) {
 	applyReqFile := filepath.Join(dataDir, "state", "apply-requested.json")
 	if _, err := os.Stat(applyReqFile); err == nil {
-		needsRebuildFile := filepath.Join(dataDir, "state", "needs-rebuild")
-		if err := os.WriteFile(needsRebuildFile, []byte(time.Now().UTC().Format(time.RFC3339)), 0o640); err != nil {
-			log.Printf("write rebuild marker: %v", err)
-		}
-
-		rebuildCmd := os.Getenv("NIXRON_REBUILD_CMD")
-		if rebuildCmd != "" {
-			log.Printf("executing rebuild command: %s", rebuildCmd)
-			cmd := exec.Command("sh", "-c", rebuildCmd)
-			if output, err := cmd.CombinedOutput(); err != nil {
-				log.Printf("rebuild command failed: %v\nOutput: %s", err, string(output))
-			} else {
-				log.Printf("rebuild command succeeded: %s", string(output))
-			}
-		}
-
+		log.Printf("apply requested via API")
 		os.Remove(applyReqFile)
 	}
+}
+
+func triggerRebuild(dataDir string) {
+	// Deprecated: use markNeedsRebuild + executeRebuildCmd instead
+	markNeedsRebuild(dataDir)
+	executeRebuildCmd()
+	handleApplyRequested(dataDir)
 }
 
 func triggerBackups(dataDir string) {
@@ -164,33 +183,34 @@ func triggerBackups(dataDir string) {
 	if _, err := os.Stat(backupReqFile); err == nil {
 		log.Printf("backup requested; starting backup services")
 
-		// Get list of backup services via systemctl
-		cmd := exec.Command("systemctl", "list-units", "--type=service", "--state=inactive", "--no-pager", "--output=json")
-		output, err := cmd.Output()
+		// Read backup configuration to get site names
+		backupConfigPath := "/etc/nixron/backup.json"
+		configData, err := os.ReadFile(backupConfigPath)
 		if err != nil {
-			log.Printf("failed to list services: %v", err)
-		} else {
-			var services []map[string]interface{}
-			if err := json.Unmarshal(output, &services); err != nil {
-				log.Printf("failed to parse service list: %v", err)
-			} else {
-				// Start all nixron-backup-* services
-				for _, svc := range services {
-					if name, ok := svc["unit"].(string); ok && len(name) > 0 {
-						// Extract base name and check if it matches nixron-backup-* pattern
-						if name[:len(name)-len(".service")] != name && name[len(name)-len(".service"):] == ".service" {
-							baseName := name[:len(name)-len(".service")]
-							if len(baseName) > len("nixron-backup-") && baseName[:len("nixron-backup-")] == "nixron-backup-" {
-								log.Printf("starting backup service: %s", baseName)
-								startCmd := exec.Command("systemctl", "start", baseName)
-								if err := startCmd.Run(); err != nil {
-									log.Printf("failed to start %s: %v", baseName, err)
-								}
-							}
-						}
-					}
+			log.Printf("failed to read backup config: %v", err)
+			os.Remove(backupReqFile)
+			return
+		}
+
+		var backupConfig map[string]interface{}
+		if err := json.Unmarshal(configData, &backupConfig); err != nil {
+			log.Printf("failed to parse backup config: %v", err)
+			os.Remove(backupReqFile)
+			return
+		}
+
+		// Extract site names and start corresponding services
+		if sites, ok := backupConfig["sites"].(map[string]interface{}); ok {
+			for siteName := range sites {
+				serviceName := fmt.Sprintf("nixron-backup-%s.service", siteName)
+				log.Printf("starting backup service: %s", serviceName)
+				startCmd := exec.Command("systemctl", "start", serviceName)
+				if output, err := startCmd.CombinedOutput(); err != nil {
+					log.Printf("failed to start %s: %v\nOutput: %s", serviceName, err, string(output))
 				}
 			}
+		} else {
+			log.Printf("no backup sites found in config")
 		}
 
 		os.Remove(backupReqFile)

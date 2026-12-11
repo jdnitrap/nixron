@@ -71,9 +71,9 @@ in
         if [ ! -f ${cfg.dataDir}/secrets/$secret ]; then
           ${pkgs.openssl}/bin/openssl rand -base64 48 > ${cfg.dataDir}/secrets/$secret.tmp
           mv ${cfg.dataDir}/secrets/$secret.tmp ${cfg.dataDir}/secrets/$secret
-          chmod 0600 ${cfg.dataDir}/secrets/$secret
-          chown nixron:nixron ${cfg.dataDir}/secrets/$secret
         fi
+        chmod 0600 ${cfg.dataDir}/secrets/$secret
+        chown authelia-nixron:authelia-nixron ${cfg.dataDir}/secrets/$secret
       done
     '';
 

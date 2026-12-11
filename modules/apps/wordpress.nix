@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -40,6 +41,21 @@ in
             else "http://127.0.0.1:8003";
           proxyWebsockets = true;
         };
+    };
+
+    # Create podman network for WordPress before containers start
+    systemd.services.podman-network-wordpress = lib.mkIf (app.runtime == "podman") {
+      description = "Create podman network for WordPress";
+      type = "oneshot";
+      path = [ pkgs.podman ];
+      serviceConfig = {
+        RemainAfterExit = true;
+      };
+      script = ''
+        podman network exists wordpress || podman network create wordpress
+      '';
+      wantedBy = [ "multi-user.target" ];
+      before = [ "podman-wordpress-db.service" "podman-wordpress.service" ];
     };
 
     # Podman OCI container runtime for WordPress (with companion MariaDB)
