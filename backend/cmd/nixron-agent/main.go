@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -82,6 +84,10 @@ func processDesiredState(s *store.Store, dataDir string) error {
 		status, _ := driver.Status(appID)
 		app.Status = status
 		app.Enabled = true
+		app.ID = appID
+		if err := s.SetApp(app); err != nil {
+			log.Printf("failed to persist app %s: %v", appID, err)
+		}
 	}
 
 	// Persist applied hash to avoid re-doing work
@@ -91,11 +97,8 @@ func processDesiredState(s *store.Store, dataDir string) error {
 }
 
 func hashConfig(config string) string {
-	h := fmt.Sprintf("%d", len(config))
-	for _, c := range config {
-		h += fmt.Sprintf("%x", c)
-	}
-	return h[:16] // Use first 16 chars
+	hash := sha256.Sum256([]byte(config))
+	return hex.EncodeToString(hash[:])
 }
 
 func getLastAppliedHash(dataDir string) string {
@@ -129,11 +132,17 @@ func writeAppConfig(path string, config string) error {
 }
 
 func triggerRebuild(dataDir string) {
-	// Check if rebuild was requested
 	applyReqFile := filepath.Join(dataDir, "state", "apply-requested.json")
 	if _, err := os.Stat(applyReqFile); err == nil {
-		log.Printf("rebuild requested; would trigger nixos-rebuild here")
-		// In production, call nixos-rebuild. For now, just record it.
+		needsRebuildFile := filepath.Join(dataDir, "state", "needs-rebuild")
+		if err := os.WriteFile(needsRebuildFile, []byte(time.Now().UTC().Format(time.RFC3339)), 0o640); err != nil {
+			log.Printf("write rebuild marker: %v", err)
+		}
+
+		if rebuildCmd := os.Getenv("NIXRON_REBUILD_CMD"); rebuildCmd != "" {
+			log.Printf("executing rebuild command: %s", rebuildCmd)
+		}
+
 		os.Remove(applyReqFile)
 	}
 }

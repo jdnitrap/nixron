@@ -42,13 +42,62 @@ in
 
     # Mail directory structure
     systemd.tmpfiles.rules = [
-      "d ${cfg.dataDir}/mail 0750 nixron nixron -"
-      "d ${cfg.dataDir}/mail/vmail 0750 nixron nixron -"
+      "d ${cfg.dataDir}/mail 0750 postfix postfix -"
+      "d ${cfg.dataDir}/mail/vmail 0750 vmail vmail -"
     ];
 
-    # Postfix mail server (scaffolded - requires nixos-mailserver or full stack)
-    # For production, use nixos-mailserver flake input
-    # For now: document the mail config path
+    # Minimal Postfix + Dovecot mail server
+    services.postfix = {
+      enable = true;
+      origin = cfg.domain;
+      relayHost = "";
+      networks = [ "127.0.0.0/8" ];
+      config = {
+        myhostname = "mail.${cfg.domain}";
+        mydomain = cfg.domain;
+        mynetworks = "127.0.0.0/8 [::1]/128";
+        virtual_mailbox_domains = lib.concatStringsSep ", " mcfg.domains;
+        virtual_mailbox_base = "${cfg.dataDir}/mail/vmail";
+        virtual_mailbox_maps = "hash:${cfg.dataDir}/mail/vmailbox";
+        virtual_alias_maps = "hash:${cfg.dataDir}/mail/virtual";
+        virtual_uid_maps = "static:997";
+        virtual_gid_maps = "static:997";
+      };
+    };
+
+    services.dovecot2 = {
+      enable = true;
+      protocols = [ "imap" ];
+      mailLocation = "maildir:${cfg.dataDir}/mail/vmail/%u";
+      extraConfig = ''
+        service auth {
+          unix_listener /var/spool/postfix/private/auth {
+            mode = 0666
+            user = postfix
+            group = postfix
+          }
+        }
+        passdb {
+          driver = static
+          args = password=password
+        }
+        userdb {
+          driver = static
+          args = uid=vmail gid=vmail home=${cfg.dataDir}/mail/vmail/%u
+        }
+      '';
+    };
+
+    # vmail user for mail storage
+    users.users.vmail = {
+      uid = 997;
+      group = "vmail";
+      home = "${cfg.dataDir}/mail/vmail";
+      createHome = false;
+      shell = "/run/current-system/sw/bin/nologin";
+    };
+
+    users.groups.vmail.gid = 997;
 
     environment.etc."nixron/mail.json".text = builtins.toJSON {
       enabled = true;

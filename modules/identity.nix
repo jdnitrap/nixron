@@ -60,10 +60,46 @@ in
       "d ${cfg.dataDir}/identity/authelia 0750 nixron nixron -"
     ];
 
-    # Authelia for OIDC/auth (scaffolded)
-    # Note: Full Authelia wiring requires nixos-mailserver or external SMTP
-    # For now, document the config path
+    # Authelia for OIDC/auth
+    services.authelia.instances.nixron = mkIf icfg.authelia.enable {
+      enable = true;
+      settings = {
+        theme = "dark";
+        jwt_secret = icfg.authelia.jwtSecret;
+        default_redirection_url = "https://${cfg.domain}/";
 
+        server = {
+          host = "0.0.0.0";
+          port = 9091;
+          path = "";
+        };
+
+        log = {
+          level = "info";
+          file_path = "/var/log/authelia/authelia.log";
+        };
+
+        session = {
+          secret = icfg.authelia.sessionSecret;
+          cookies = [{
+            domain = cfg.domain;
+            authelia_url = "https://auth.${cfg.domain}";
+          }];
+        };
+
+        regulation = {
+          max_retries = 3;
+          find_time = 300;
+          ban_time = 900;
+        };
+
+        storage.local.path = "${cfg.dataDir}/identity/authelia/db.sqlite3";
+
+        identity_verification = {
+          reset_password.jwt_lifetime = "15m";
+        };
+      };
+    };
 
     environment.etc."nixron/identity.json".text = builtins.toJSON {
       enabled = true;

@@ -78,15 +78,18 @@ in
 
     # Restic backup timers for each site
     systemd.timers = lib.mapAttrs' (name: site:
+      let
+        scheduleMap = {
+          hourly = "hourly";
+          daily = "*-*-* 03:00:00";
+          weekly = "Mon *-*-* 03:00:00";
+          monthly = "*-*-01 03:00:00";
+        };
+      in
       lib.nameValuePair "nixron-backup-${name}" {
         enable = true;
         timerConfig = {
-          OnCalendar = lib.switch site.schedule [
-            { case = "hourly"; out = "hourly"; }
-            { case = "daily"; out = "*-*-* 03:00:00"; }  # 3 AM daily
-            { case = "weekly"; out = "Mon *-*-* 03:00:00"; }  # Monday 3 AM
-            { case = "monthly"; out = "*-*-01 03:00:00"; }  # 1st of month 3 AM
-          ];
+          OnCalendar = scheduleMap.${site.schedule} or scheduleMap.daily;
           Persistent = true;
         };
         wantedBy = [ "timers.target" ];
@@ -108,11 +111,12 @@ in
           Type = "oneshot";
           User = "nixron";
           Group = "nixron";
-          ExecStart = ''
-            echo "Backup to ${name} scheduled for ${site.schedule}"
-            # TODO: implement restic backup logic
-            # restic init (if needed)
-            # restic backup ${cfg.dataDir}/apps
+          ExecStart = pkgs.writeShellScript "restic-backup-${name}" ''
+            set -euo pipefail
+            export RESTIC_REPOSITORY="${if site.path != null then site.path else "${cfg.dataDir}/backups/${name}"}"
+            restic init || true
+            restic backup "${cfg.dataDir}/apps" "${cfg.dataDir}/state"
+            restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
           '';
           StandardOutput = "journal";
           StandardError = "journal";

@@ -2,9 +2,7 @@
 // This is a temporary bundle; real build uses Vite for proper tree-shaking/minification
 
 (async function() {
-  // Dynamic import Vue from jsdelivr CDN (cached locally by browser)
-  // In production, Vite build will bundle this completely
-  const { createApp, ref, onMounted, computed } = await import('https://cdn.jsdelivr.net/npm/vue@3.3.11/+esm');
+  const { createApp, ref, onMounted, computed } = await import('./vue.esm.js');
 
   createApp({
     template: `

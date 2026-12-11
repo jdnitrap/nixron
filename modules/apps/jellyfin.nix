@@ -18,7 +18,7 @@ in
   }) // {
     runtime = lib.mkOption {
       type = lib.types.enum [ "host" "nixos-container" "podman" "incus" ];
-      default = "host";
+      default = "nixos-container";
       description = "Runtime to use for Jellyfin";
     };
   };
