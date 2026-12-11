@@ -54,7 +54,15 @@ func processDesiredState(s *store.Store, dataDir string) error {
 		s.AppendEvent("error", fmt.Sprintf("write app config: %v", err))
 	}
 
-	// Apply via each runtime driver
+	// Check if we've already applied this config (idempotent)
+	lastHash := getLastAppliedHash(dataDir)
+	currentHash := hashConfig(appConfig)
+	if lastHash == currentHash && lastHash != "" {
+		// Config unchanged, skip apply
+		return nil
+	}
+
+	// Apply via each runtime driver (only if config changed)
 	for appID, app := range state.Apps {
 		if !app.Enabled {
 			continue
@@ -76,8 +84,30 @@ func processDesiredState(s *store.Store, dataDir string) error {
 		app.Enabled = true
 	}
 
+	// Persist applied hash to avoid re-doing work
+	saveAppliedHash(dataDir, currentHash)
 	triggerRebuild(dataDir)
 	return nil
+}
+
+func hashConfig(config string) string {
+	h := fmt.Sprintf("%d", len(config))
+	for _, c := range config {
+		h += fmt.Sprintf("%x", c)
+	}
+	return h[:16] // Use first 16 chars
+}
+
+func getLastAppliedHash(dataDir string) string {
+	b, err := os.ReadFile(filepath.Join(dataDir, "state", "applied-hash"))
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func saveAppliedHash(dataDir string, hash string) error {
+	return os.WriteFile(filepath.Join(dataDir, "state", "applied-hash"), []byte(hash), 0o640)
 }
 
 func generateAppConfig(state store.DesiredState) string {

@@ -21,6 +21,7 @@ var (
 	listen   = flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	dataDir  = flag.String("data-dir", "/var/lib/nixron", "data directory")
 	domain   = flag.String("domain", "", "platform domain (from env NIXRON_DOMAIN)")
+	apiToken = flag.String("api-token", "", "API token for auth (from env NIXRON_API_TOKEN)")
 )
 
 func getFrontendDir() string {
@@ -44,8 +45,29 @@ func main() {
 		}
 	}
 
+	if *apiToken == "" {
+		*apiToken = os.Getenv("NIXRON_API_TOKEN")
+	}
+
 	if *frontend == "" {
 		*frontend = getFrontendDir()
+	}
+
+	// Auth middleware for API endpoints
+	requireAuth := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if *apiToken == "" {
+				// No token set: allow all (development mode)
+				next(w, r)
+				return
+			}
+			token := r.Header.Get("Authorization")
+			if token != "Bearer "+*apiToken {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+			next(w, r)
+		}
 	}
 
 	if err := platform.EnsureDirs(*dataDir); err != nil {
@@ -85,7 +107,7 @@ func main() {
 		json.NewEncoder(w).Encode(s.Snapshot())
 	})
 
-	mux.HandleFunc("POST /api/apps", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/apps", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var app store.AppInstance
 		if err := json.NewDecoder(r.Body).Decode(&app); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -118,9 +140,9 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "installed"})
-	})
+	}))
 
-	mux.HandleFunc("DELETE /api/apps/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/apps/{id}", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if err := s.DeleteApp(id); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -128,7 +150,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "removed"})
-	})
+	}))
 
 	mux.HandleFunc("GET /api/users", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -136,7 +158,7 @@ func main() {
 		json.NewEncoder(w).Encode(state.Users)
 	})
 
-	mux.HandleFunc("POST /api/users", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/users", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var u store.User
 		if err := json.NewDecoder(r.Body).Decode(&u); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -148,7 +170,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-	})
+	}))
 
 	mux.HandleFunc("GET /api/mail", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -156,7 +178,7 @@ func main() {
 		json.NewEncoder(w).Encode(state.Mail)
 	})
 
-	mux.HandleFunc("POST /api/mail", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/mail", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var m store.MailConfig
 		if err := json.NewDecoder(r.Body).Decode(&m); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -168,7 +190,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-	})
+	}))
 
 	mux.HandleFunc("GET /api/identity", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -176,7 +198,7 @@ func main() {
 		json.NewEncoder(w).Encode(state.Identity)
 	})
 
-	mux.HandleFunc("POST /api/identity", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/identity", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var i store.IdentityConfig
 		if err := json.NewDecoder(r.Body).Decode(&i); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -196,7 +218,7 @@ func main() {
 		json.NewEncoder(w).Encode(state.Backup)
 	})
 
-	mux.HandleFunc("POST /api/backups", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/backups", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		var sites []store.BackupSite
 		if err := json.NewDecoder(r.Body).Decode(&sites); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -208,16 +230,16 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-	})
+	}))
 
-	mux.HandleFunc("POST /api/backups/request", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/backups/request", requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		if err := s.RequestBackup(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "backup requested"})
-	})
+	}))
 
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
