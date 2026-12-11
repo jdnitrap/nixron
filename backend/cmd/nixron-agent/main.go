@@ -46,7 +46,15 @@ func main() {
 
 func processDesiredState(s *store.Store, dataDir string) error {
 	state := s.Snapshot()
+	appConfig := generateAppConfig(state)
 
+	// Write desired app config for NixOS modules to consume
+	configPath := filepath.Join(dataDir, "apps.nix")
+	if err := writeAppConfig(configPath, appConfig); err != nil {
+		s.AppendEvent("error", fmt.Sprintf("write app config: %v", err))
+	}
+
+	// Apply via each runtime driver
 	for appID, app := range state.Apps {
 		if !app.Enabled {
 			continue
@@ -70,6 +78,24 @@ func processDesiredState(s *store.Store, dataDir string) error {
 
 	triggerRebuild(dataDir)
 	return nil
+}
+
+func generateAppConfig(state store.DesiredState) string {
+	// Generate nix config for enabled apps
+	config := "{\n"
+	for appID, app := range state.Apps {
+		if app.Enabled {
+			config += fmt.Sprintf("  services.nixron.apps.%s.enable = true;\n", appID)
+			config += fmt.Sprintf("  services.nixron.apps.%s.runtime = \"%s\";\n", appID, app.Runtime)
+		}
+	}
+	config += "}\n"
+	return config
+}
+
+func writeAppConfig(path string, config string) error {
+	os.MkdirAll(filepath.Dir(path), 0o750)
+	return os.WriteFile(path, []byte(config), 0o640)
 }
 
 func triggerRebuild(dataDir string) {

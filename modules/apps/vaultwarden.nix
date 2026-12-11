@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -10,14 +11,21 @@ let
   host = applib.appHostname cfg app.subdomain;
 in
 {
-  options.services.nixron.apps.vaultwarden = applib.mkAppOptions {
+  options.services.nixron.apps.vaultwarden = (applib.mkAppOptions {
     id = "vaultwarden";
     name = "Vaultwarden";
     defaultSubdomain = "vault";
+  }) // {
+    runtime = lib.mkOption {
+      type = lib.types.enum [ "host" "nixos-container" "podman" "incus" ];
+      default = "host";
+      description = "Runtime to use for Vaultwarden";
+    };
   };
 
   config = lib.mkIf (cfg.enable && app.enable) {
-    services.vaultwarden = {
+    # Host runtime (default)
+    services.vaultwarden = lib.mkIf (app.runtime == "host") {
       enable = true;
       config = {
         DOMAIN = "https://${host}";
@@ -27,11 +35,35 @@ in
       };
     };
 
-    services.nginx.virtualHosts.${host} = {
+    # nixos-container runtime
+    containers.vaultwarden = lib.mkIf (app.runtime == "nixos-container") {
+      autoStart = true;
+      privateNetwork = true;
+      hostAddress = "10.233.0.1";
+      localAddress = "10.233.0.2";
+      config = { pkgs, ... }: {
+        networking.firewall.allowedTCPPorts = [ 80 ];
+        services.vaultwarden = {
+          enable = true;
+          config = {
+            DOMAIN = "https://${host}";
+            SIGNUPS_ALLOWED = false;
+            ROCKET_ADDRESS = "0.0.0.0";
+            ROCKET_PORT = 80;
+          };
+        };
+        system.stateVersion = "24.05";
+      };
+    };
+
+    # Proxy vhost
+    services.nginx.virtualHosts.${host} = lib.mkIf (app.runtime != "podman" && app.runtime != "incus") {
       forceSSL = cfg.acme.enable;
       enableACME = cfg.acme.enable;
       locations."/" = {
-        proxyPass = "http://127.0.0.1:8222";
+        proxyPass = if app.runtime == "nixos-container"
+          then "http://10.233.0.2:80"
+          else "http://127.0.0.1:8222";
         proxyWebsockets = true;
       };
     };
