@@ -25,8 +25,9 @@ in
   config = lib.mkIf (cfg.enable && app.enable) {
     services.miniflux = lib.mkIf (app.runtime == "host") {
       enable = true;
-      address = "127.0.0.1";
-      port = 8084;
+      config = {
+        LISTEN_ADDR = "127.0.0.1:8084";
+      };
     };
 
     services.nginx.virtualHosts.${host} = lib.mkIf (app.runtime == "host") {

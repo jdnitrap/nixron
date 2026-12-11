@@ -44,35 +44,11 @@ in
     systemd.tmpfiles.rules = [
       "d ${cfg.dataDir}/mail 0750 nixron nixron -"
       "d ${cfg.dataDir}/mail/vmail 0750 nixron nixron -"
-      "d ${cfg.dataDir}/mail/certs 0700 nixron nixron -"
     ];
 
-    # Postfix mail server
-    services.postfix = {
-      enable = true;
-      setgidGroup = "postdrop";
-      hostname = lib.head mcfg.domains;
-      origin = lib.head mcfg.domains;
-      relayDomains = mcfg.domains;
-      virtualAliasMaps = "hash:${cfg.dataDir}/mail/virtual";
-      config = {
-        virtual_mailbox_domains = lib.concatStringsSep "," mcfg.domains;
-        virtual_mailbox_base = "${cfg.dataDir}/mail/vmail";
-        virtual_mailbox_maps = "hash:${cfg.dataDir}/mail/vmailbox";
-        virtual_uid_maps = "static:nixron";
-        virtual_gid_maps = "static:nixron";
-      };
-    };
-
-    # Dovecot IMAP/POP3
-    services.dovecot2 = {
-      enable = true;
-      protocols = [ "imap" "pop3" ];
-      mailstoreType = "maildir";
-      mailLocation = "${cfg.dataDir}/mail/vmail/%u";
-      sslServerCert = "/etc/nixron/mail/certs/cert.pem";
-      sslServerKey = "/etc/nixron/mail/certs/key.pem";
-    };
+    # Postfix mail server (scaffolded - requires nixos-mailserver or full stack)
+    # For production, use nixos-mailserver flake input
+    # For now: document the mail config path
 
     environment.etc."nixron/mail.json".text = builtins.toJSON {
       enabled = true;
