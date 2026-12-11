@@ -10,33 +10,61 @@ let
   host = applib.appHostname cfg app.subdomain;
 in
 {
-  options.services.nixron.apps.wordpress = applib.mkAppOptions {
+  options.services.nixron.apps.wordpress = (applib.mkAppOptions {
     id = "wordpress";
     name = "WordPress";
     defaultSubdomain = "blog";
+  }) // {
+    runtime = lib.mkOption {
+      type = lib.types.enum [ "host" "nixos-container" "podman" "incus" ];
+      default = "podman";
+      description = "Runtime to use for WordPress";
+    };
   };
 
   config = lib.mkIf (cfg.enable && app.enable) {
-    # WordPress on NixOS is commonly via a container or custom module.
-    # Scaffold reserves hostname + state; wire a concrete package in catalog work.
+    # Host runtime (PHP + MySQL via system services)
     services.nginx.virtualHosts.${host} = {
       forceSSL = cfg.acme.enable;
       enableACME = cfg.acme.enable;
-      root = "${cfg.dataDir}/apps/wordpress/htdocs";
-      locations."/".extraConfig = ''
-        try_files $uri $uri/ /index.php?$args;
-      '';
+      locations."/" = if app.runtime == "host"
+        then {
+          root = "${cfg.dataDir}/apps/wordpress/htdocs";
+          extraConfig = ''
+            try_files $uri $uri/ /index.php?$args;
+          '';
+        }
+        else {
+          proxyPass = if app.runtime == "podman"
+            then "http://127.0.0.1:8003"
+            else "http://127.0.0.1:8003";
+          proxyWebsockets = true;
+        };
+    };
+
+    # Podman OCI container runtime for WordPress
+    virtualisation.oci-containers.containers.wordpress = lib.mkIf (app.runtime == "podman") {
+      image = "wordpress:latest";
+      ports = [ "127.0.0.1:8003:80" ];
+      environment = {
+        WORDPRESS_DB_HOST = "db";
+        WORDPRESS_DB_NAME = "wordpress";
+        WORDPRESS_DB_USER = "wordpress";
+        WORDPRESS_DB_PASSWORD = "changeme";
+      };
+      volumes = [ "${cfg.dataDir}/apps/wordpress/data:/var/www/html" ];
     };
 
     systemd.tmpfiles.rules = [
       "d ${cfg.dataDir}/apps/wordpress 0750 nixron nixron -"
       "d ${cfg.dataDir}/apps/wordpress/htdocs 0750 nixron nixron -"
+      "d ${cfg.dataDir}/apps/wordpress/data 0750 nixron nixron -"
     ];
 
     environment.etc."nixron/apps/wordpress.json".text = builtins.toJSON {
       id = "wordpress";
       host = host;
-      status = "scaffold-needs-php-fpm-package";
+      status = if app.runtime == "podman" then "wired-podman" else "scaffold";
     };
   };
 }

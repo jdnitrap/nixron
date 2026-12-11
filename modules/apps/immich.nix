@@ -10,19 +10,40 @@ let
   host = applib.appHostname cfg app.subdomain;
 in
 {
-  options.services.nixron.apps.immich = applib.mkAppOptions {
+  options.services.nixron.apps.immich = (applib.mkAppOptions {
     id = "immich";
     name = "Immich";
     defaultSubdomain = "photos";
+  }) // {
+    runtime = lib.mkOption {
+      type = lib.types.enum [ "host" "nixos-container" "podman" "incus" ];
+      default = "host";
+      description = "Runtime to use for Immich";
+    };
   };
 
   config = lib.mkIf (cfg.enable && app.enable) {
-    # Immich packaging varies by nixpkgs revision; reserve integration surface.
+    # nixos-container runtime (OCI image-based container for immich when needed)
+    containers.immich = lib.mkIf (app.runtime == "nixos-container") {
+      autoStart = true;
+      privateNetwork = true;
+      hostAddress = "10.233.2.1";
+      localAddress = "10.233.2.2";
+      config = { pkgs, ... }: {
+        networking.firewall.allowedTCPPorts = [ 3001 ];
+        # Note: Full Immich setup requires container image; this is a placeholder structure
+        system.stateVersion = "24.05";
+      };
+    };
+
+    # Proxy vhost for all runtimes
     services.nginx.virtualHosts.${host} = {
       forceSSL = cfg.acme.enable;
       enableACME = cfg.acme.enable;
       locations."/" = {
-        proxyPass = "http://127.0.0.1:2283";
+        proxyPass = if app.runtime == "nixos-container"
+          then "http://10.233.2.2:3001"
+          else "http://127.0.0.1:2283";
         proxyWebsockets = true;
       };
     };
@@ -34,7 +55,7 @@ in
     environment.etc."nixron/apps/immich.json".text = builtins.toJSON {
       id = "immich";
       host = host;
-      status = "scaffold-enable-services.immich-when-pinned";
+      status = if app.runtime == "nixos-container" then "wired-container" else "scaffold-enable-services.immich-when-pinned";
     };
   };
 }

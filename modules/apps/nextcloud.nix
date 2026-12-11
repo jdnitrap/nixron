@@ -10,14 +10,21 @@ let
   host = applib.appHostname cfg app.subdomain;
 in
 {
-  options.services.nixron.apps.nextcloud = applib.mkAppOptions {
+  options.services.nixron.apps.nextcloud = (applib.mkAppOptions {
     id = "nextcloud";
     name = "Nextcloud";
     defaultSubdomain = "cloud";
+  }) // {
+    runtime = lib.mkOption {
+      type = lib.types.enum [ "host" "nixos-container" "podman" "incus" ];
+      default = "host";
+      description = "Runtime to use for Nextcloud";
+    };
   };
 
   config = lib.mkIf (cfg.enable && app.enable) {
-    services.nextcloud = {
+    # Host runtime (default)
+    services.nextcloud = lib.mkIf (app.runtime == "host") {
       enable = true;
       hostName = host;
       https = cfg.acme.enable;
@@ -28,9 +35,38 @@ in
       };
     };
 
-    services.nginx.virtualHosts.${host} = {
+    # nixos-container runtime
+    containers.nextcloud = lib.mkIf (app.runtime == "nixos-container") {
+      autoStart = true;
+      privateNetwork = true;
+      hostAddress = "10.233.1.1";
+      localAddress = "10.233.1.2";
+      config = { pkgs, ... }: {
+        networking.firewall.allowedTCPPorts = [ 80 ];
+        services.nextcloud = {
+          enable = true;
+          hostName = "localhost";
+          https = false;
+          config = {
+            adminuser = "admin";
+            adminpassFile = "/run/secrets/nextcloud-admin-pass";
+            dbtype = "sqlite";
+          };
+        };
+        system.stateVersion = "24.05";
+      };
+    };
+
+    # Proxy vhost
+    services.nginx.virtualHosts.${host} = lib.mkIf (app.runtime != "podman" && app.runtime != "incus") {
       forceSSL = cfg.acme.enable;
       enableACME = cfg.acme.enable;
+      locations."/" = {
+        proxyPass = if app.runtime == "nixos-container"
+          then "http://10.233.1.2:80"
+          else "http://[::1]:80";
+        proxyWebsockets = true;
+      };
     };
 
     systemd.tmpfiles.rules = [

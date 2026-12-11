@@ -21,23 +21,18 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # nixos-container runtime
-    virtualisation.containers.enable = cfg.runtime.nixosContainer.enable;
-
-    # Container networking: app modules own containers.<name>
-    # NAT configuration only for nixos-container on ve-+ interfaces
+    # nixos-container: app modules own containers.<name> definitions.
+    # Only configure NAT for the ve-+ interfaces used by systemd-nspawn.
     networking.nat.enable = lib.mkIf cfg.runtime.nixosContainer.enable true;
     networking.nat.internalInterfaces = lib.mkIf cfg.runtime.nixosContainer.enable [ "ve-+" ];
     networking.nat.externalInterface = lib.mkIf (cfg.runtime.nixosContainer.enable && cfg.runtime.nixosContainer.externalInterface != null)
       cfg.runtime.nixosContainer.externalInterface;
 
-    # podman runtime
+    # OCI runtimes
     virtualisation.podman.enable = cfg.runtime.podman.enable;
-
-    # incus runtime
     virtualisation.incus.enable = cfg.runtime.incus.enable;
 
-    # Allow unprivileged container management
+    # Allow unprivileged container management for OCI runtimes
     security.unprivilegedUsernsClone = lib.mkIf (cfg.runtime.podman.enable || cfg.runtime.incus.enable) true;
   };
 }

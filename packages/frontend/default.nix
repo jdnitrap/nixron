@@ -18,7 +18,7 @@ stdenv.mkDerivation {
   '';
 
   meta = with lib; {
-    description = "Nixron dashboard frontend (Vue 3)";
+    description = "Nixron dashboard frontend (Vue 3 + local vue.esm.js)";
     license = licenses.asl20;
   };
 }

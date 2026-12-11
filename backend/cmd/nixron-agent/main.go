@@ -114,12 +114,15 @@ func saveAppliedHash(dataDir string, hash string) error {
 }
 
 func generateAppConfig(state store.DesiredState) string {
-	// Generate nix config for enabled apps
+	// Generate nix config for enabled apps (must match services.nixron.apps.* options)
 	config := "{\n"
 	for appID, app := range state.Apps {
 		if app.Enabled {
 			config += fmt.Sprintf("  services.nixron.apps.%s.enable = true;\n", appID)
 			config += fmt.Sprintf("  services.nixron.apps.%s.runtime = \"%s\";\n", appID, app.Runtime)
+			if app.Subdomain != "" {
+				config += fmt.Sprintf("  services.nixron.apps.%s.subdomain = \"%s\";\n", appID, app.Subdomain)
+			}
 		}
 	}
 	config += "}\n"

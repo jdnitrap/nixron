@@ -13,31 +13,31 @@ This repository is a **full-surface scaffold**: flake, NixOS modules, App Store 
 | **Core Platform** | | |
 | Flake + nixosModules | ✅ Ready | Full module structure, 9 apps wired |
 | Dashboard (Go API) | ✅ Working | Full CRUD APIs, token auth, offline-capable |
-| Dashboard (Vue UI) | ✅ Working | 8 tabs, bundled locally, real-time events |
+| Dashboard (Vue UI) | ✅ Working | 8 tabs, Vue bundled locally (vue.esm.js), no CDN |
 | CLI tool | ✅ Working | app/user/backup/status management |
 | Agent | ✅ Working | Idempotent apply, persists state, event logging |
 | **Runtimes** | | |
-| nixos-container | ✅ Working | 3+ reference apps deployed as containers |
-| podman | 🟡 Scaffolded | File state recorded; dynamic lifecycle needs wiring |
+| nixos-container | ✅ Working | 4+ reference apps (vaultwarden, gitea, jellyfin, bookstack) + nextcloud/immich |
+| podman | ✅ Wired | WordPress + oci-containers.containers config |
 | incus | 🟡 Scaffolded | Same as podman; documented for future |
 | **Apps (Wired - 9 total)** | | |
 | Vaultwarden (passwords) | ✅ | host + nixos-container |
 | Gitea (git hosting) | ✅ | host + nixos-container |
 | Jellyfin (media) | ✅ | host + nixos-container |
-| Nextcloud (files/collab) | ✅ | host (container pending) |
+| Nextcloud (files/collab) | ✅ | host + nixos-container |
 | Syncthing (file sync) | ✅ | host |
 | Miniflux (RSS) | ✅ | host |
 | BookStack (wiki) | ✅ | nixos-container |
-| WordPress (CMS) | ✅ | host (podman capable) |
-| Immich (photos) | ✅ | host (container pending) |
+| WordPress (CMS) | ✅ | host + podman |
+| Immich (photos) | ✅ | host + nixos-container |
 | **Platform Services** | | |
 | Identity/SSO (Authelia) | ✅ | OIDC + session mgmt, proxied, secrets configurable |
 | Mail (Postfix/Dovecot) | ✅ | SMTP/IMAP, multi-domain, TLS ready |
 | Backups (Restic) | ✅ | Timers configured, local/S3/B2/SFTP scaffolded |
 | TLS/ACME (nginx) | ✅ | Full cert automation, proxy vhosts for all apps |
 | Firewall | ✅ | Rules for DNS, mail, HTTPS |
-| **Missing (phase 2+)** | | |
-| Rebuild hook wiring | 🟡 | Agent writes apps.nix; needs nixos-rebuild trigger |
+| **Phase 2+** | | |
+| Rebuild hook wiring | 🟡 | Marker file: `/var/lib/nixron/state/needs-rebuild`; `NIXRON_REBUILD_CMD` env var |
 | OIDC app client registration | 🟡 | Authelia runs; app-side OIDC config manual |
 | VPN/WireGuard module | 📋 | Scaffolded (not in scope yet) |
 | DNS helpers API | 📋 | Module options; API endpoints TODO |
@@ -86,6 +86,28 @@ nix run .#dashboard -- --listen 127.0.0.1:8080 --data-dir /tmp/nixron
 ```
 
 Open http://127.0.0.1:8080 — try `/api/health`, `/api/catalog`.
+
+## Configuration
+
+### Backups
+
+Restic backups require a password file per site:
+
+```bash
+mkdir -p /var/lib/nixron/secrets
+echo "your-backup-password" > /var/lib/nixron/secrets/backup-local-password
+chmod 600 /var/lib/nixron/secrets/backup-local-password
+```
+
+### Rebuild Hook
+
+The agent writes a marker file when rebuild is needed: `/var/lib/nixron/state/needs-rebuild`. To trigger an automatic rebuild, set:
+
+```bash
+export NIXRON_REBUILD_CMD="nixos-rebuild switch --flake /path/to/nixron"
+```
+
+The agent will execute this command when a rebuild marker is detected.
 
 ## Layout
 

@@ -68,7 +68,9 @@ in
 
   config = mkIf (cfg.enable && bcfg.enable) {
     # Backup directories
-    systemd.tmpfiles.rules = lib.mapAttrsToList (
+    systemd.tmpfiles.rules = [
+      "d ${cfg.dataDir}/secrets 0700 nixron nixron -"
+    ] ++ lib.mapAttrsToList (
       name: site:
       let
         p = if site.path != null then site.path else "${cfg.dataDir}/backups/${name}";
@@ -96,8 +98,11 @@ in
       }
     ) bcfg.sites;
 
-    # Corresponding backup services (placeholder for now)
+    # Corresponding backup services
     systemd.services = lib.mapAttrs' (name: site:
+      let
+        repoPath = if site.path != null then site.path else "${cfg.dataDir}/backups/${name}";
+      in
       lib.nameValuePair "nixron-backup-${name}" {
         enable = true;
         description = "Nixron backup to ${name}";
@@ -105,18 +110,38 @@ in
         wants = [ "network-online.target" ];
         path = [ pkgs.restic ];
         environment = {
-          RESTIC_REPOSITORY = if site.path != null then site.path else "${cfg.dataDir}/backups/${name}";
+          RESTIC_REPOSITORY = repoPath;
+          RESTIC_PASSWORD_FILE = "${cfg.dataDir}/secrets/backup-${name}-password";
         };
         serviceConfig = {
           Type = "oneshot";
           User = "nixron";
           Group = "nixron";
+          PrivateTmp = true;
+          NoNewPrivileges = true;
           ExecStart = pkgs.writeShellScript "restic-backup-${name}" ''
             set -euo pipefail
-            export RESTIC_REPOSITORY="${if site.path != null then site.path else "${cfg.dataDir}/backups/${name}"}"
-            restic init || true
-            restic backup "${cfg.dataDir}/apps" "${cfg.dataDir}/state"
-            restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
+
+            # Verify password file exists
+            if [ ! -f "$RESTIC_PASSWORD_FILE" ]; then
+              echo "Password file missing: $RESTIC_PASSWORD_FILE" >&2
+              echo "Create it with: echo 'your-password' > $RESTIC_PASSWORD_FILE" >&2
+              exit 1
+            fi
+
+            # Initialize repo if needed
+            restic cat config >/dev/null 2>&1 || restic init
+
+            # Backup apps, state, and identity directories
+            restic backup \
+              "${cfg.dataDir}/apps" \
+              "${cfg.dataDir}/state" \
+              "${cfg.dataDir}/identity" \
+              2>&1 | logger -t restic-backup-${name}
+
+            # Prune old snapshots
+            restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune \
+              2>&1 | logger -t restic-backup-${name}
           '';
           StandardOutput = "journal";
           StandardError = "journal";
@@ -134,6 +159,7 @@ in
       ) bcfg.sites;
       status = "wired";
       features = [ "restic-local" "restic-s3" "restic-b2" "restic-sftp" ];
+      setup = "Create password file: echo 'your-password' > ${cfg.dataDir}/secrets/backup-{sitename}-password";
     };
   };
 }
