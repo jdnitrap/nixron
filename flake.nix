@@ -31,6 +31,8 @@
         pkgs: rec {
           dashboard = pkgs.callPackage ./packages/dashboard { };
           agent = pkgs.callPackage ./packages/agent { };
+          cli = pkgs.callPackage ./packages/cli { };
+          frontend = pkgs.callPackage ./packages/frontend { };
           default = dashboard;
         }
       );
@@ -39,6 +41,14 @@
         dashboard = {
           type = "app";
           program = "${self.packages.${pkgs.system}.dashboard}/bin/nixron-dashboard";
+        };
+        agent = {
+          type = "app";
+          program = "${self.packages.${pkgs.system}.agent}/bin/nixron-agent";
+        };
+        cli = {
+          type = "app";
+          program = "${self.packages.${pkgs.system}.cli}/bin/nixron";
         };
       });
 
