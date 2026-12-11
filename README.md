@@ -31,9 +31,9 @@ This repository is a **full-surface scaffold**: flake, NixOS modules, App Store 
 | WordPress (CMS) | ✅ | host + podman |
 | Immich (photos) | ✅ | host + nixos-container |
 | **Platform Services** | | |
-| Identity/SSO (Authelia) | ✅ | OIDC + session mgmt, proxied, secrets configurable |
-| Mail (Postfix/Dovecot) | ✅ | SMTP/IMAP, multi-domain, TLS ready |
-| Backups (Restic) | ✅ | Timers configured, local/S3/B2/SFTP scaffolded |
+| Identity/SSO (Authelia) | 🟡 | Wired + secrets-file; app OIDC registration manual; lab-tested |
+| Mail (Postfix/Dovecot) | 🟡 | Postfix + Dovecot wired; virtual maps + passwd file; lab-ready, prod needs hardening |
+| Backups (Restic) | ✅ | Timers configured + real restic commands; password-file based; local/S3/B2/SFTP ready |
 | TLS/ACME (nginx) | ✅ | Full cert automation, proxy vhosts for all apps |
 | Firewall | ✅ | Rules for DNS, mail, HTTPS |
 | **Phase 2+** | | |

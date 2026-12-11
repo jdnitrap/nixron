@@ -1,5 +1,5 @@
-// Nixron dashboard - Vue 3 app bundled locally
-// This is a temporary bundle; real build uses Vite for proper tree-shaking/minification
+// Nixron dashboard - Vue 3 app with locally-bundled Vue (vue.esm.js)
+// Built from src/App.vue; Vue ESM bundled locally (no CDN)
 
 (async function() {
   const { createApp, ref, onMounted, computed } = await import('./vue.esm.js');

@@ -42,12 +42,24 @@ in
         };
     };
 
-    # Podman OCI container runtime for WordPress
+    # Podman OCI container runtime for WordPress (with companion MariaDB)
+    virtualisation.oci-containers.containers.wordpress-db = lib.mkIf (app.runtime == "podman") {
+      image = "mariadb:latest";
+      environment = {
+        MARIADB_DATABASE = "wordpress";
+        MARIADB_USER = "wordpress";
+        MARIADB_PASSWORD = "changeme";
+        MARIADB_ROOT_PASSWORD = "rootchangeme";
+      };
+      volumes = [ "${cfg.dataDir}/apps/wordpress/db:/var/lib/mysql" ];
+    };
+
     virtualisation.oci-containers.containers.wordpress = lib.mkIf (app.runtime == "podman") {
       image = "wordpress:latest";
       ports = [ "127.0.0.1:8003:80" ];
+      dependsOn = [ "wordpress-db" ];
       environment = {
-        WORDPRESS_DB_HOST = "db";
+        WORDPRESS_DB_HOST = "wordpress-db";
         WORDPRESS_DB_NAME = "wordpress";
         WORDPRESS_DB_USER = "wordpress";
         WORDPRESS_DB_PASSWORD = "changeme";
@@ -59,6 +71,7 @@ in
       "d ${cfg.dataDir}/apps/wordpress 0750 nixron nixron -"
       "d ${cfg.dataDir}/apps/wordpress/htdocs 0750 nixron nixron -"
       "d ${cfg.dataDir}/apps/wordpress/data 0750 nixron nixron -"
+      "d ${cfg.dataDir}/apps/wordpress/db 0750 nixron nixron -"
     ];
 
     environment.etc."nixron/apps/wordpress.json".text = builtins.toJSON {

@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -40,11 +41,27 @@ in
       143  # IMAP
     ];
 
-    # Mail directory structure
+    # Mail directory structure + virtual mailbox/alias maps
     systemd.tmpfiles.rules = [
       "d ${cfg.dataDir}/mail 0750 postfix postfix -"
       "d ${cfg.dataDir}/mail/vmail 0750 vmail vmail -"
+      "f ${cfg.dataDir}/mail/vmailbox 0640 postfix postfix - admin@${cfg.domain} vmail:997:997"
+      "f ${cfg.dataDir}/mail/virtual 0640 postfix postfix - postmaster@${cfg.domain} admin@${cfg.domain}"
+      "f ${cfg.dataDir}/mail/passwd 0600 vmail vmail - admin:{SHA512-CRYPT}$6$placeholder"
     ];
+
+    # Create postfix virtual map hashes on startup
+    systemd.services.postfix = {
+      preStart = ''
+        # Generate postfix virtual mailbox and alias map hashes
+        if [ -f "${cfg.dataDir}/mail/vmailbox" ]; then
+          ${pkgs.postfix}/sbin/postmap "${cfg.dataDir}/mail/vmailbox" || true
+        fi
+        if [ -f "${cfg.dataDir}/mail/virtual" ]; then
+          ${pkgs.postfix}/sbin/postmap "${cfg.dataDir}/mail/virtual" || true
+        fi
+      '';
+    };
 
     # Minimal Postfix + Dovecot mail server
     services.postfix = {
@@ -62,6 +79,8 @@ in
         virtual_alias_maps = "hash:${cfg.dataDir}/mail/virtual";
         virtual_uid_maps = "static:997";
         virtual_gid_maps = "static:997";
+        # Submission (587) for authenticated clients
+        submission = "inet n - y - - smtpd -o syslog_name=postfix/submission -o smtpd_tls_security_level=encrypt";
       };
     };
 
@@ -78,8 +97,8 @@ in
           }
         }
         passdb {
-          driver = static
-          args = password=password
+          driver = passwd-file
+          args = ${cfg.dataDir}/mail/passwd
         }
         userdb {
           driver = static

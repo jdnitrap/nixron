@@ -58,14 +58,20 @@ in
       "d ${cfg.dataDir}/identity/users 0750 nixron nixron -"
       "d ${cfg.dataDir}/identity/groups 0750 nixron nixron -"
       "d ${cfg.dataDir}/identity/authelia 0750 nixron nixron -"
+      "d ${cfg.dataDir}/secrets 0700 nixron nixron -"
+      "f ${cfg.dataDir}/secrets/authelia-jwt-secret 0600 nixron nixron - ${icfg.authelia.jwtSecret}"
+      "f ${cfg.dataDir}/secrets/authelia-encryption-key 0600 nixron nixron - ${icfg.authelia.sessionSecret}"
     ];
 
-    # Authelia for OIDC/auth
+    # Authelia for OIDC/auth (secrets in files, not in Nix store)
     services.authelia.instances.nixron = mkIf icfg.authelia.enable {
       enable = true;
+      secrets = {
+        jwtSecretFile = "${cfg.dataDir}/secrets/authelia-jwt-secret";
+        storageEncryptionKeyFile = "${cfg.dataDir}/secrets/authelia-encryption-key";
+      };
       settings = {
         theme = "dark";
-        jwt_secret = icfg.authelia.jwtSecret;
         default_redirection_url = "https://${cfg.domain}/";
 
         server = {
@@ -80,7 +86,6 @@ in
         };
 
         session = {
-          secret = icfg.authelia.sessionSecret;
           cookies = [{
             domain = cfg.domain;
             authelia_url = "https://auth.${cfg.domain}";
@@ -97,6 +102,20 @@ in
 
         identity_verification = {
           reset_password.jwt_lifetime = "15m";
+        };
+      };
+    };
+
+    # Nginx proxy to Authelia at auth.${domain}
+    services.nginx.virtualHosts."auth.${cfg.domain}" = mkIf icfg.authelia.enable {
+      forceSSL = cfg.acme.enable;
+      enableACME = cfg.acme.enable;
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:9091";
+        proxyWebsockets = true;
+        extraProxyHeaders = {
+          "X-Forwarded-Proto" = "https";
+          "X-Forwarded-Host" = "auth.${cfg.domain}";
         };
       };
     };
