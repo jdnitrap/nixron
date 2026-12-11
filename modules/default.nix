@@ -22,6 +22,7 @@ in
     ./backup.nix
     ./firewall.nix
     ./dashboard.nix
+    ./runtime
     ./apps
   ];
 

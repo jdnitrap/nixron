@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"os"
 	"path/filepath"
@@ -34,14 +33,13 @@ func main() {
 	log.Printf("nixron-agent starting with data-dir=%s", *dataDir)
 	s.AppendEvent("info", "agent started")
 
-	for {
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for range tick.C {
 		if err := processDesiredState(s, *dataDir); err != nil {
 			log.Printf("apply error: %v", err)
 			s.AppendEvent("error", fmt.Sprintf("apply failed: %v", err))
 		}
-
-		time.Sleep(30 * time.Second)
-		s.AppendEvent("info", "agent heartbeat")
 		touchHeartbeat(*dataDir)
 	}
 }
@@ -89,5 +87,5 @@ func touchHeartbeat(dataDir string) {
 	os.MkdirAll(filepath.Dir(heartbeatFile), 0o750)
 	timestamp := map[string]string{"at": time.Now().UTC().Format(time.RFC3339)}
 	b, _ := json.MarshalIndent(timestamp, "", "  ")
-	ioutil.WriteFile(heartbeatFile, append(b, '\n'), 0o640)
+	os.WriteFile(heartbeatFile, append(b, '\n'), 0o640)
 }

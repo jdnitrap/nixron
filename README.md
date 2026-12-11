@@ -11,16 +11,18 @@ This repository is a **full-surface scaffold**: flake, NixOS modules, App Store 
 | Area | Status in this repo |
 |------|---------------------|
 | Flake + `nixosModules.nixron` | Ready |
-| Dashboard UI + JSON API | Scaffold package |
-| Deploy/status agent | Scaffold package |
+| Dashboard UI + JSON API | ✅ Working (Go + Vue) |
+| CLI tool (nixron) | ✅ Working (app/user/backup/status) |
+| Deploy/status agent | ✅ Runs; rebuilds not yet wired |
+| Catalog (48 apps) | ✅ Loaded + browsable in dashboard |
+| App install/remove | ✅ API + UI; runtime apply via agent |
 | nginx + ACME proxy | Module |
-| Identity / SSO hooks | Module + state dirs |
-| Mail (platform) | Module scaffold |
-| Multi-site backups | Module |
+| Identity / SSO | Module + state dirs (OIDC wiring TODO) |
+| Mail (platform) | Module scaffold (Postfix/Dovecot TODO) |
+| Backups | Store + UI (restic/borg jobs TODO) |
 | Firewall baseline | Module |
-| App Store catalog | `catalog/` + 5 app modules |
-| Nextcloud / Vaultwarden / Gitea | NixOS service wiring |
-| WordPress / Immich | Hostname + state scaffold |
+| Runtimes | nixos-container / podman / incus (modules added) |
+| Nextcloud / Vaultwarden / Gitea | Catalog entries ready; NixOS wiring TODO |
 
 ## Quick start
 
